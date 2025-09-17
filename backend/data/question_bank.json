@@ -1,0 +1,12 @@
+[
+  {"domain":"stress","text":"Today I felt under pressure most of the day.","reverse":0,"scale_max":3},
+  {"domain":"stress","text":"I felt calm and in control.","reverse":1,"scale_max":3},
+  {"domain":"mood","text":"I felt hopeful about the future.","reverse":0,"scale_max":3},
+  {"domain":"mood","text":"Nothing felt enjoyable.","reverse":1,"scale_max":3},
+  {"domain":"sleep","text":"I slept well last night.","reverse":0,"scale_max":3},
+  {"domain":"sleep","text":"I struggled to fall or stay asleep.","reverse":1,"scale_max":3},
+  {"domain":"anxiety","text":"I felt nervous or on edge.","reverse":0,"scale_max":3},
+  {"domain":"anxiety","text":"I could relax easily.","reverse":1,"scale_max":3},
+  {"domain":"depression","text":"I had little interest or pleasure in doing things.","reverse":0,"scale_max":3},
+  {"domain":"depression","text":"I felt down, depressed, or hopeless.","reverse":0,"scale_max":3}
+]

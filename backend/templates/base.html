@@ -1,0 +1,40 @@
+<!-- backend/templates/base.html -->
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231e293b'/%3E%3Ctext x='16' y='21' font-size='16' text-anchor='middle' fill='%23fff'%3Es%3C/text%3E%3C/svg%3E">
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Solace (local)</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <!-- keep this exactly as-is if your dashboard works with it -->
+  <!-- <script defer src="/static/js/app.js"></script> -->
+</head>
+
+<body>
+  <header class="topbar">
+    <h1>Solace (local)</h1>
+    <nav class="nav">
+      <a href="/">Home</a>
+      <a href="/dashboard">Dashboard</a>
+      <a href="/retrospect">Retrospect</a>
+      <a href="/interventions">Interventions</a>
+      <a href="/journal">Journal</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="foot">All local. Not a medical device.</footer>
+
+  <!-- keep Chart.js where it already was so dashboard continues to work -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- NEW: page-level scripts go here; this line is all we add -->
+   <script src="/static/js/app.js"></script>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

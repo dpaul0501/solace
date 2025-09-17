@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.venv/
+env/
+.venv*/
+pip-wheel-metadata/
+
+# macOS
+.DS_Store
+
+# Editor/IDE
+.vscode/
+.idea/
+
+# Local data & artifacts
+solace.db
+backend/static/uploads/
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.pdf
+
+# Environment / secrets
+.env
+*.env

@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block content %}
+
+<section class="card">
+  <h2>Retrospect (last <span id="days">14</span> days) <small id="demo-badge" style="display:none; margin-left:8px; font-size:12px; padding:2px 8px; border:1px solid #334155; border-radius:999px; color:#9ca3af;">demo data</small></h2>
+  <p class="muted">Recurring themes from your journal. Click a row to view quick reframes and evidence snippets.</p>
+
+  <div class="row" style="margin-bottom:10px;">
+    <label>Window:
+      <select id="range">
+        <option value="7">7 days</option>
+        <option value="14" selected>14 days</option>
+        <option value="30">30 days</option>
+      </select>
+    </label>
+    <label>Top:
+      <select id="topk">
+        <option value="8">8</option>
+        <option value="12" selected>12</option>
+        <option value="20">20</option>
+      </select>
+    </label>
+    <button id="refresh" class="ghost">Refresh</button>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Term</th>
+          <th>Count</th>
+          <th style="width:40%">Weight</th>
+          <th>Type</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div id="empty" class="muted" style="display:none;">No journal data yet. Add an entry in <a href="/journal">Journal</a>.</div>
+</section>
+
+<section class="card" id="detail" style="display:none;">
+  <h3 id="d_title">Details</h3>
+  <div class="columns">
+    <div class="col">
+      <h4>Quick reframes</h4>
+      <ul id="d_reframes" class="bullets"></ul>
+    </div>
+    <div class="col">
+      <h4>Evidence from your journal</h4>
+      <ul id="d_evidence" class="bullets"></ul>
+    </div>
+  </div>
+</section>
+
+<style>
+.table-wrap { overflow:auto; }
+.table { width:100%; border-collapse:collapse; }
+.table th, .table td { text-align:left; padding:8px 10px; border-bottom:1px solid #1f2937; }
+.table tr:hover { background:#0b1220; cursor:pointer; }
+.bar { height:10px; background:#334155; border-radius:6px; position:relative; }
+.bar > span { display:block; height:100%; border-radius:6px; background:#93c5fd; }
+.type-pill { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid #334155; color:#9ca3af; }
+.columns { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+.bullets { margin:8px 0 0 18px; }
+@media (max-width: 900px){ .columns { grid-template-columns: 1fr; } }
+</style>
+
+<script>
+const $ = s => document.querySelector(s);
+const daysSel = $("#range"), topkSel = $("#topk");
+const tbody = $("#tbody"), empty = $("#empty");
+const detail = $("#detail"), dTitle = $("#d_title"), dRef = $("#d_reframes"), dEv = $("#d_evidence");
+const daysLabel = $("#days"), demoBadge = $("#demo-badge");
+
+// --- Demo fallback data (themes + distortions + words) ---
+const DEMO_TOPICS = [
+  { term:"anxiety", type:"theme", count:7, weight:70, severity:68, sticky:0.67,
+    reframes:["Try 2 minutes of box breathing (4-4-4-4).","Narrow focus: one small, concrete action now."],
+    evidence:["Feeling anxious about work deadlines.","My chest felt tight before the meeting."] },
+  { term:"work", type:"theme", count:6, weight:60, severity:55, sticky:0.58,
+    reframes:["One 10-minute task breaks inertia.","Batch similar tasks to calm clutter."],
+    evidence:["I keep postponing the deck.","Too many emails piling up."] },
+  { term:"catastrophizing", type:"distortion", count:5, weight:50, severity:62, sticky:0.50,
+    reframes:["Ask: what’s the most likely outcome, not the worst?","What would I tell a friend in this spot?"],
+    evidence:["I’ll definitely blow this deadline.","If I miss this, my career is over."] },
+  { term:"sleep", type:"theme", count:4, weight:40, severity:52, sticky:0.42,
+    reframes:["Try a 30-min wind-down (dim lights, no screens).","If awake >20 min, reset and return."],
+    evidence:["Couldn’t fall asleep till 2am.","Woke up multiple times."] },
+  { term:"all-or-nothing", type:"distortion", count:3, weight:30, severity:48, sticky:0.33,
+    reframes:["Progress counts even when not perfect.","Aim for ‘good enough’ today."],
+    evidence:["If it isn’t perfect, it’s useless."] },
+  { term:"mind_reading", type:"distortion", count:3, weight:30, severity:40, sticky:0.29,
+    reframes:["Do I have direct evidence for what others think?","I can ask or wait for facts."],
+    evidence:["They probably think I’m incompetent."] },
+  { term:"money", type:"theme", count:3, weight:30, severity:46, sticky:0.31,
+    reframes:["List the next two bills + one step for each.","Do a 10-minute budget pass."],
+    evidence:["Worried about rent and a late fee."] },
+  { term:"overgeneralization", type:"distortion", count:2, weight:20, severity:38, sticky:0.22,
+    reframes:["One event isn’t a life pattern.","Collect 3 counter-examples."],
+    evidence:["I always mess things up."] },
+  { term:"email", type:"word", count:2, weight:20, severity:20, sticky:0.20, reframes:[], evidence:["Emails piling up."] },
+  { term:"deadline", type:"word", count:2, weight:20, severity:24, sticky:0.20, reframes:[], evidence:["Deadline scares me."] },
+  { term:"relief", type:"word", count:1, weight:10, severity:15, sticky:0.13, reframes:[], evidence:["Felt a bit of relief after sending it."] },
+  { term:"gratitude", type:"word", count:1, weight:10, severity:10, sticky:0.11, reframes:[], evidence:["Grateful for a supportive teammate."] },
+];
+
+// --- helpers ---
+const timeoutFetch = (url, opts={}, ms=1200) => {
+  const controller = new AbortController();
+  const t = setTimeout(()=>controller.abort(), ms);
+  return fetch(url, {...opts, signal: controller.signal})
+    .finally(()=>clearTimeout(t));
+};
+
+function showDetail(t) {
+  dTitle.textContent = (t.term || "").replace(/_/g," ");
+  dRef.innerHTML = (t.reframes || []).map(s => `<li>${escapeHtml(s)}</li>`).join("") || "<li class='muted'>No reframes.</li>";
+  dEv.innerHTML  = (t.evidence || []).map(s => `<li>${escapeHtml(s)}</li>`).join("") || "<li class='muted'>No snippets found.</li>";
+  detail.style.display = "block";
+}
+function escapeHtml(str){
+  return (str||"").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+function todayIso(){ return new Date().toISOString().slice(0,10); }
+function isoDaysAgo(n){
+  const d = new Date(); d.setDate(d.getDate()-n); return d.toISOString().slice(0,10);
+}
+
+// --- main loader with demo fallback ---
+async function loadTopics() {
+  const days = Number(daysSel.value || 14);
+  const k = Number(topkSel.value || 12);
+  daysLabel.textContent = String(days);
+
+  tbody.innerHTML = "";
+  empty.style.display = "none";
+  detail.style.display = "none";
+  demoBadge.style.display = "none";
+
+  // try backend quickly; otherwise demo
+  let data = null;
+  try {
+    const r = await timeoutFetch(`/api/retrospect/topics?days=${days}&k=${k}`, {cache:'no-store'}, 1200);
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j.topics) && j.topics.length) {
+        data = j.topics;
+      }
+    }
+  } catch(e) {
+    // ignore, we’ll use demo
+  }
+
+  // demo fallback
+  if (!data || !data.length) {
+    const demo = DEMO_TOPICS.slice(0, k).map((t, i)=> ({...t, rank: i+1}));
+    renderRows(demo);
+    demoBadge.style.display = "inline-block";
+    return;
+  }
+
+  renderRows(data);
+}
+
+function renderRows(arr){
+  if (!arr.length) { empty.style.display = "block"; return; }
+  tbody.innerHTML = "";
+  arr.forEach(t => {
+    const tr = document.createElement("tr");
+    const pct = Math.max(0, Math.min(100, Number(t.weight ?? 0)));
+    tr.innerHTML = `
+      <td>#${t.rank ?? ""}</td>
+      <td>${(t.term || "").replace(/_/g," ")}</td>
+      <td>${t.count ?? 0}</td>
+      <td>
+        <div class="bar" title="${pct}%">
+          <span style="width:${pct}%"></span>
+        </div>
+      </td>
+      <td><span class="type-pill">${t.type || "word"}</span></td>
+    `;
+    tr.onclick = () => showDetail(t);
+    tbody.appendChild(tr);
+  });
+}
+
+$("#refresh").onclick = loadTopics;
+daysSel.onchange = loadTopics;
+topkSel.onchange = loadTopics;
+
+loadTopics();
+</script>
+
+{% endblock %}

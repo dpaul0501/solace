@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block content %}
+
+<section class="card">
+  <h2>How are you feeling today?</h2>
+  <form id="mood-form" class="row">
+    <label>Mood (1–10):
+      <input type="number" min="1" max="10" value="6" name="mood">
+    </label>
+    <label>Energy (1–10):
+      <input type="number" min="1" max="10" value="6" name="energy">
+    </label>
+    <input type="text" name="note" placeholder="Optional note…">
+    <button type="submit">Log mood</button>
+  </form>
+  <div id="mood-result" class="muted"></div>
+</section>
+
+<section class="grid">
+  <a class="tile" href="/dashboard">
+    <h3>Dashboard</h3><p>See trends & insights.</p>
+  </a>
+  <a class="tile" href="/journal">
+  <h3>Journal</h3><p>Audio or text. Then analyze.</p>
+</a>
+
+  <a class="tile" href="/interventions">
+    <h3>Interventions</h3><p>Breathing, grounding, timers.</p>
+  </a>
+  <!-- <a class="tile" href="#" id="go-measure">
+    <h3>Measure wellbeing</h3><p>Quick-5 & full screens.</p>
+  </a>
+  <a class="tile" href="#" id="go-gratitude">
+    <h3>Gratitude</h3><p>Log 3 good things.</p>
+  </a>
+  <a class="tile" href="#" id="go-reframe">
+    <h3>Reframe</h3><p>Beliefs → actions.</p>
+  </a> -->
+</section>
+
+<!-- Lightweight inline actions (journal/measure/gratitude) -->
+<section class="card" id="panel-gratitude" hidden>
+  <h2>Gratitude (3)</h2>
+  <form id="grat-form">
+    <input name="g1" placeholder="I’m grateful for… 1"/>
+    <input name="g2" placeholder="… 2"/>
+    <input name="g3" placeholder="… 3"/>
+    <button type="submit">Save</button>
+  </form>
+  <div id="grat-result" class="muted"></div>
+</section>
+
+<section class="card" id="panel-quick5" hidden>
+  <h2>Quick-5 (daily)</h2>
+  <form id="q5-form" class="q5">
+    <label>Stress (0–4): <input name="STRESS_1" type="number" min="0" max="4" value="2"></label>
+    <label>Mood (0–4): <input name="MOOD_1" type="number" min="0" max="4" value="2"></label>
+    <label>Sleep (0–4): <input name="SLEEP_1" type="number" min="0" max="4" value="2"></label>
+    <label>Anxiety (0–4): <input name="ANX_1" type="number" min="0" max="4" value="2"></label>
+    <label>Depression (0–4): <input name="DEP_1" type="number" min="0" max="4" value="2"></label>
+    <button type="submit">Submit</button>
+  </form>
+  <div id="q5-result" class="muted"></div>
+</section>
+
+<section class="card" id="panel-journal" hidden>
+  <h2>Journal (text)</h2>
+  <textarea id="journal-text" rows="5" placeholder="Write a few lines…"></textarea>
+  <div class="row">
+    <label>Valence (−2..2): <input id="valence" type="number" min="-2" max="2" value="0"></label>
+    <label>Energy (−2..2): <input id="energy" type="number" min="-2" max="2" value="0"></label>
+    <button id="analyze-btn">Analyze</button>
+  </div>
+  <pre id="journal-out" class="pre"></pre>
+</section>
+
+<script>
+const $ = (s)=>document.querySelector(s);
+
+$("#mood-form").addEventListener("submit", async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const body = { 
+    mood: Number(fd.get("mood")), 
+    energy: Number(fd.get("energy")), 
+    note: fd.get("note") || "" 
+  };
+  const r = await fetch("/api/mood", {method:"POST", headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json();
+  $("#mood-result").textContent = j.ok ? "Saved!" : (j.error || "Error");
+});
+
+$("#go-gratitude").onclick = ()=> {
+  document.querySelectorAll("[id^='panel-']").forEach(el=>el.hidden=true);
+  $("#panel-gratitude").hidden=false;
+};
+$("#grat-form").addEventListener("submit", async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const items = [fd.get("g1"), fd.get("g2"), fd.get("g3")].filter(Boolean);
+  const r = await fetch("/api/gratitude", {method:"POST", headers:{'Content-Type':'application/json'}, body: JSON.stringify({items})});
+  $("#grat-result").textContent = (await r.json()).id ? "Saved ✨" : "Error";
+});
+
+$("#go-measure").onclick = ()=>{
+  document.querySelectorAll("[id^='panel-']").forEach(el=>el.hidden=true);
+  $("#panel-quick5").hidden=false;
+};
+$("#q5-form").addEventListener("submit", async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const answers = ["STRESS_1","MOOD_1","SLEEP_1","ANX_1","DEP_1"].map(qid=>({qid, ans: Number(fd.get(qid))}));
+  const r = await fetch("/api/checkin/answers", {method:"POST", headers:{'Content-Type':'application/json'}, body: JSON.stringify({answers})});
+  const j = await r.json();
+  $("#q5-result").textContent = j.total ? `Total ${j.total} • Daily ${j.daily?.score}` : (j.error||"Error");
+});
+
+$("#go-journal").onclick = ()=>{
+  document.querySelectorAll("[id^='panel-']").forEach(el=>el.hidden=true);
+  $("#panel-journal").hidden=false;
+};
+$("#analyze-btn").onclick = async ()=>{
+  const text = $("#journal-text").value.trim();
+  const valence = Number($("#valence").value||0);
+  const energy  = Number($("#energy").value||0);
+  const r = await fetch("/api/analyze_json", {method:"POST", headers:{'Content-Type':'application/json'}, body: JSON.stringify({text, valence, energy})});
+  const j = await r.json();
+  $("#journal-out").textContent = JSON.stringify(j, null, 2);
+};
+</script>
+
+{% endblock %}

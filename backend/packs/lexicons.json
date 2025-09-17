@@ -1,0 +1,6 @@
+{
+  "positive": ["grateful","calm","relieved","hopeful","progress","helped","support","learned","proud","enjoyed","better"],
+  "negative": ["anxious","worried","tired","stuck","overwhelmed","angry","sad","guilty","ashamed","fail","worse","hopeless"],
+  "coping":   ["planned","breathed","asked","scheduled","emailed","called","wrote","organized","walked","rested","listed","chunked"],
+  "future":   ["will","plan","next","tomorrow","after","later","start","begin","continue","try"]
+}

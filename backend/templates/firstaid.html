@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block content %}
+
+<section class="card">
+  <h2>First Aid — Conversational Journaling</h2>
+  <p class="muted">
+    A calm, non-clinical space to vent and reflect. Messages are processed locally. No diagnosis.
+  </p>
+
+  <div id="crisis" class="crisis" hidden>
+    If you’re in immediate danger, please contact local emergency services or a crisis hotline.
+  </div>
+
+  <div id="chat" class="chat">
+    <!-- messages will render here -->
+  </div>
+
+  <div id="chips" class="chips"></div>
+
+  <div class="composer">
+    <textarea id="msg" rows="2" placeholder="Type how your day is going…"></textarea>
+    <div class="controls">
+      <button id="send">Send</button>
+      <button id="end-save" class="ghost">End & Save</button>
+      <button id="end-discard" class="ghost">End (don’t save)</button>
+    </div>
+  </div>
+</section>
+
+<style>
+.chat { display:flex; flex-direction:column; gap:10px; padding:8px; background:#0b1220; border:1px solid #1f2937; border-radius:12px; min-height:220px; max-height:52vh; overflow:auto; }
+.msg { max-width:80%; padding:10px 12px; border-radius:12px; white-space:pre-wrap; }
+.me  { align-self:flex-end; background:#1f2937; }
+.bot { align-self:flex-start; background:#0f172a; border:1px solid #1f2937; }
+.composer { margin-top:10px; display:grid; grid-template-columns: 1fr auto; gap:10px; }
+.composer textarea { width:100%; }
+.controls { display:flex; gap:8px; align-items:center; }
+.ghost { background:transparent; border:1px dashed #334155; color:#9ca3af; padding:6px 10px; border-radius:8px; }
+.chips { margin:10px 0; display:flex; gap:8px; flex-wrap:wrap; }
+.chip { background:#0b1220; border:1px solid #334155; border-radius:14px; padding:6px 10px; font-size:13px; cursor:pointer; }
+.chip:hover { border-color:#475569; }
+.crisis { background:#3b0f12; color:#fecaca; border:1px solid #7f1d1d; border-radius:10px; padding:10px; margin-bottom:10px; }
+</style>
+
+<script>
+const $ = (s)=>document.querySelector(s);
+let SID = null;        // session id
+let BUSY = false;      // prevent double sends
+
+function addMsg(text, who='bot') {
+  const d = document.createElement('div');
+  d.className = 'msg ' + (who === 'me' ? 'me' : 'bot');
+  d.textContent = text;
+  $("#chat").appendChild(d);
+  $("#chat").scrollTop = $("#chat").scrollHeight;
+}
+
+function setChips(list) {
+  const box = $("#chips");
+  box.innerHTML = '';
+  (list || []).forEach(t=>{
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = t;
+    b.onclick = () => {
+      $("#msg").value = ($("#msg").value ? ($("#msg").value.trim()+" ") : "") + t;
+      $("#msg").focus();
+    };
+    box.appendChild(b);
+  });
+}
+
+function setCrisis(flag) {
+  $("#crisis").hidden = !flag;
+}
+
+async function startFirstAid() {
+  try {
+    const r = await fetch('/api/firstaid/start', {method:'POST'});
+    const j = await r.json();
+    SID = j.session_id;
+    if (j.assistant) {
+      addMsg(j.assistant.reply || "Hi — what’s on your mind?");
+      setChips(j.assistant.quick_replies || []);
+      setCrisis(!!j.assistant.crisis);
+    } else {
+      addMsg("Hi — what’s on your mind?");
+    }
+  } catch(e) {
+    addMsg("Couldn’t start a session. Please try again.");
+  }
+}
+
+async function sendTurn() {
+  if (BUSY) return;
+  const text = $("#msg").value.trim();
+  if (!text) return;
+  $("#msg").value = '';
+  addMsg(text, 'me');
+
+  BUSY = true;
+  try {
+    const r = await fetch('/api/firstaid/turn', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ session_id: SID, text })
+    });
+    const j = await r.json();
+    const a = j.assistant || {};
+    addMsg(a.reply || "I’m here with you.");
+    setChips(a.quick_replies || []);
+    setCrisis(!!a.crisis);
+  } catch(e) {
+    addMsg("Hmm, I couldn’t respond just now. Try again.");
+  } finally {
+    BUSY = false;
+  }
+}
+
+async function endFirstAid(save=true) {
+  if (!SID) return;
+  try {
+    const r = await fetch('/api/firstaid/end', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ session_id: SID, save })
+    });
+    const j = await r.json();
+    if (save && j.id) {
+      addMsg("Saved your conversation as a journal entry. You’ll see it reflected on your dashboard shortly.");
+    } else {
+      addMsg("Ended without saving. You can start a new session anytime.");
+    }
+  } catch(e) {
+    addMsg("Couldn’t end the session cleanly, but you can close the page.");
+  } finally {
+    SID = null;
+    setChips([]);
+  }
+}
+
+// UI hooks
+$("#send").onclick = sendTurn;
+$("#end-save").onclick = ()=>endFirstAid(true);
+$("#end-discard").onclick = ()=>endFirstAid(false);
+$("#msg").addEventListener('keydown', (e)=>{
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault(); sendTurn();
+  }
+});
+
+// boot
+startFirstAid();
+</script>
+
+{% endblock %}

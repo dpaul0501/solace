@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>KPIs (last 7 days)</h2>
+  <div id="kpi" class="kpi"></div>
+</section>
+
+<section class="card">
+  <h2>30-day trends</h2>
+  <canvas id="wbChart" height="120"></canvas>
+  <canvas id="riskChart" height="120" style="margin-top:20px;"></canvas>
+</section>
+
+<!-- Load Chart.js here so it's available to the scripts below -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+const $ = s => document.querySelector(s);
+const safe = (v, d='—') => (v === undefined || v === null || Number.isNaN(v)) ? d : v;
+
+async function loadKPIs() {
+  const r = await fetch(`/api/dashboard/kpis?days=7&t=${Date.now()}`, { cache: 'no-store' });
+  const k = await r.json();
+  if (k.error) { $("#kpi").textContent = k.error; return; }
+
+  $("#kpi").innerHTML = `
+    <div>Avg wellbeing: <b>${safe(k.avg_wellbeing, 0)}</b></div>
+    <div>Avg risk: <b>${safe(k.avg_risk, 0)}</b></div>
+    <div>Journals: <b>${safe(k.journals, 0)}</b></div>
+    <div>Avg gratitude cup: <b>${safe(k.avg_gratitude_cup, 0)}</b></div>
+    <div>Streak: <b>${safe(k.streak_days, 0)} days</b></div>
+  `;
+}
+
+async function loadSeries() {
+  const r = await fetch(`/api/dashboard/series?days=30&t=${Date.now()}`, { cache: 'no-store' });
+  const s = await r.json();
+  if (s.error) { console.error(s.error); return; }
+
+  const labels = (s.days || []).map(d => d.date);
+  const wb = (s.days || []).map(d => (d.wellbeing ?? null));
+  const rk = (s.days || []).map(d => (d.risk ?? null));
+
+  const wbCtx = document.getElementById('wbChart').getContext('2d');
+  new Chart(wbCtx, {
+    type: 'line',
+    data: { labels, datasets: [{ label: 'Wellbeing', data: wb }] },
+    options: { responsive: true, spanGaps: true, scales: { y: { suggestedMin: 0, suggestedMax: 100 } } }
+  });
+
+  const rkCtx = document.getElementById('riskChart').getContext('2d');
+  new Chart(rkCtx, {
+    type: 'line',
+    data: { labels, datasets: [{ label: 'Risk', data: rk }] },
+    options: { responsive: true, spanGaps: true, scales: { y: { suggestedMin: 0, suggestedMax: 100 } } }
+  });
+}
+
+loadKPIs();
+loadSeries();
+</script>
+
+<!-- ----------------------------------------------------- -->
+<!-- NEW: Weekly snapshot (mock) + Interventions (mock)    -->
+<!-- ----------------------------------------------------- -->
+
+<section class="card" style="margin-top:20px;">
+  <h2>Weekly wellbeing snapshot</h2>
+  <p class="muted">Demo-only visualization using Science of Well-Being style domains.</p>
+  <canvas id="weeklyMetricsChart" height="140"></canvas>
+</section>
+
+<section class="card">
+  <h2>Interventions this week</h2>
+  <p class="muted">Counts of self-care actions (e.g., box breathing, grounding, walks, journaling, digital detox).</p>
+  <canvas id="interventionsChart" height="140"></canvas>
+</section>
+
+<script>
+(function(){
+  const weeklyDomains = {
+    labels: ['Stress','Anxiety','Sleep','Mood','Gratitude'],
+    data:   [62, 58, 71, 66, 74] // 0..100
+  };
+
+  const interventions = {
+    labels: ['Breathing','Grounding','Walk','Journaling','Digital detox'],
+    data:   [6, 3, 4, 5, 2] // counts in last 7 days
+  };
+
+  const wm = document.getElementById('weeklyMetricsChart');
+  if (wm) {
+    new Chart(wm.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: weeklyDomains.labels,
+        datasets: [{ label: 'Score (0–100)', data: weeklyDomains.data }]
+      },
+      options: {
+        responsive: true,
+        scales: { y: { suggestedMin: 0, suggestedMax: 100 } }
+      }
+    });
+  }
+
+  const ic = document.getElementById('interventionsChart');
+  if (ic) {
+    new Chart(ic.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: interventions.labels,
+        datasets: [{ label: 'Sessions (count)', data: interventions.data }]
+      },
+      options: {
+        responsive: true,
+        scales: { y: { beginAtZero: true, suggestedMax: Math.max(...interventions.data) + 1 } }
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

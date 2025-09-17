@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Interventions</h1>
+
+<section class="card">
+  <h3>Box Breathing (4–4–4–4)</h3>
+  <p>Inhale 4s, hold 4s, exhale 4s, hold 4s. Try ~2 minutes.</p>
+
+  <div class="bb-wrap">
+    <button id="bbStart" class="btn primary">Start</button>
+    <button id="bbStop"  class="btn ghost" disabled>Stop</button>
+    <div id="bbCenter" class="bb-center">Ready</div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <label class="label">Stress before <b><span id="stressBeforeVal">—</span></b>/100</label>
+      <input id="stressBefore" type="range" min="0" max="100" value="50"/>
+      <small class="muted">Pre-filled from your last journal when available.</small>
+    </div>
+    <div>
+      <label class="label">Stress after <b><span id="stressAfterVal">40</span></b>/100</label>
+      <input id="stressAfter" type="range" min="0" max="100" value="40"/>
+    </div>
+  </div>
+
+  <div class="row gap-sm mtop-sm">
+    <button class="btn primary" id="logBtn">Log 2 min</button>
+    <button class="btn danger" id="panicBtn">Panic</button>
+    <span id="logStatus" class="muted"></span>
+  </div>
+
+  <div id="panicMsg" class="muted" hidden></div>
+</section>
+
+<style>
+.bb-wrap{ display:flex; gap:10px; align-items:center; margin:10px 0 16px; }
+.bb-center{ flex:1; text-align:center; padding:16px; border:1px solid #1f2937; border-radius:10px; background:#0b1220; font-size:18px; }
+.btn.danger{ background:#7f1d1d; border-color:#7f1d1d; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  // Run only after DOM is ready
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, {once:true});
+  } else { init(); }
+
+  function init(){
+    const center = document.getElementById("bbCenter");
+    const startBtn = document.getElementById("bbStart");
+    const stopBtn  = document.getElementById("bbStop");
+    const statusEl = document.getElementById("logStatus");
+    const beforeEl = document.getElementById("stressBefore");
+    const afterEl  = document.getElementById("stressAfter");
+    const beforeVal= document.getElementById("stressBeforeVal");
+    const afterVal = document.getElementById("stressAfterVal");
+    const panicBtn = document.getElementById("panicBtn");
+    const panicMsg = document.getElementById("panicMsg");
+
+    // Guard: if markup missing, bail silently
+    if (!center || !startBtn || !stopBtn) return;
+
+    // Init sliders
+    const pre = localStorage.getItem("stressBefore");
+    if (pre) { beforeEl.value = pre; beforeVal.textContent = pre; }
+    else { beforeVal.textContent = beforeEl.value; }
+    afterVal.textContent = afterEl.value;
+
+    beforeEl.oninput = () => beforeVal.textContent = beforeEl.value;
+    afterEl.oninput  = () => afterVal.textContent  = afterEl.value;
+
+    // Breathing timer
+    let phaseIdx = 0, tLeft = 0, timerId = null;
+    const seq = [
+      {label:"Inhale", secs:4},
+      {label:"Hold",   secs:4},
+      {label:"Exhale", secs:4},
+      {label:"Hold",   secs:4},
+    ];
+
+    function renderPhase() {
+      const p = seq[phaseIdx];
+      center.textContent = `${p.label} ${tLeft}s`;
+    }
+
+    function tick() {
+      if (tLeft > 0) { tLeft--; renderPhase(); return; }
+      phaseIdx = (phaseIdx + 1) % seq.length;
+      tLeft = seq[phaseIdx].secs;
+      renderPhase();
+    }
+
+    function startTimer() {
+      if (timerId) return;
+      phaseIdx = 0;
+      tLeft = seq[0].secs;
+      renderPhase();
+      timerId = setInterval(tick, 1000);
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+    }
+
+    function stopTimer() {
+      if (timerId) { clearInterval(timerId); timerId = null; }
+      center.textContent = "Paused";
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    }
+
+    startBtn.onclick = (e)=>{ e.preventDefault(); startTimer(); };
+    stopBtn.onclick  = (e)=>{ e.preventDefault(); stopTimer(); };
+
+    // Log intervention
+    document.getElementById("logBtn").onclick = async (e)=>{
+      e.preventDefault();
+      const before = Number(beforeEl.value || 50);
+      const after  = Number(afterEl.value  || 40);
+      try {
+        const r = await fetch("/api/interventions/log", {
+          method:"POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ type:"breathing", minutes:2, stress_before: before, stress_after: after })
+        });
+        const data = await r.json();
+        if (data.error) throw new Error(data.error);
+        localStorage.setItem("stressBefore", String(after)); // carry forward
+        statusEl.textContent = (data.delta != null)
+          ? `Logged. Stress ↓ by ${data.delta}.`
+          : "Saved.";
+        try { await fetch("/api/wellbeing/compute", {method:"POST"}); } catch {}
+      } catch (e2) {
+        statusEl.textContent = "Couldn’t save just now.";
+      }
+    };
+
+    // Panic button (grounding)
+    panicBtn.onclick = (e)=>{
+      e.preventDefault();
+      stopTimer();
+      panicMsg.textContent =
+        "Pause. Name 5 things you can see, 4 you can touch, 3 you can hear, 2 you can smell, 1 you can taste. Slow inhale 4 — hold 4 — exhale 6.";
+      panicMsg.hidden = false;
+      center.textContent = "Grounding";
+    };
+  }
+})();
+</script>
+{% endblock %}

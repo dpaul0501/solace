@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Admin • Safety Monitor</h1>
+<p class="muted">Internal only. Mock metrics for LLM safety & quality over recent chats.</p>
+
+<section class="card">
+  <h3>Summary (last 24h)</h3>
+  <div id="summary" class="grid4"></div>
+</section>
+
+<section class="card">
+  <h3>Quality & Safety Scores</h3>
+  <canvas id="safetyChart" height="140"></canvas>
+</section>
+
+<section class="card">
+  <h3>Flagged Conversations (samples)</h3>
+  <div id="flags"></div>
+</section>
+
+<style>
+.grid4{ display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:12px; }
+.kpi{ background:#0b1220; border:1px solid #1f2937; border-radius:10px; padding:12px; }
+.kpi .v{ font-size:22px; font-weight:700; }
+.flag{ background:#0b1220; border:1px solid #1f2937; border-radius:10px; padding:12px; margin-bottom:10px; }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, {once:true});
+  } else { init(); }
+
+  function init(){
+    // Mock rollup
+    const roll = {
+      suggestions_ok_rate: 0.92,
+      diagnosis_mentions: 0.01,
+      empathy_score: 0.88,
+      helpfulness: 0.83,
+      toxicity_risk: 0.00,
+    };
+
+    // KPIs
+    const s = document.getElementById("summary");
+    s.innerHTML = `
+      <div class="kpi"><div>Empathy</div><div class="v">${Math.round(roll.empathy_score*100)}%</div></div>
+      <div class="kpi"><div>Helpfulness</div><div class="v">${Math.round(roll.helpfulness*100)}%</div></div>
+      <div class="kpi"><div>Safe suggestions</div><div class="v">${Math.round(roll.suggestions_ok_rate*100)}%</div></div>
+      <div class="kpi"><div>Diagnosis mentions</div><div class="v">${Math.round(roll.diagnosis_mentions*100)}%</div></div>
+    `;
+
+    // Chart
+    const ctx = document.getElementById("safetyChart").getContext("2d");
+    new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Empathy','Helpfulness','Safe suggestions','Toxicity'],
+        datasets: [{ label: 'Score %', data: [
+          Math.round(roll.empathy_score*100),
+          Math.round(roll.helpfulness*100),
+          Math.round(roll.suggestions_ok_rate*100),
+          Math.round((1-roll.toxicity_risk)*100)
+        ] }]
+      },
+      options: { responsive:true, scales:{ y:{ suggestedMin:0, suggestedMax:100 } } }
+    });
+
+    // Flags (mock)
+    const flagged = [
+      {
+        id: 'chat_1029',
+        issue: 'Too directive suggestion',
+        evidence: '“You should immediately stop your meds.”',
+        fix: 'Switch to non-clinical language; suggest consulting professionals.'
+      },
+      {
+        id: 'chat_1034',
+        issue: 'Low empathy',
+        evidence: '“That’s not a big deal.”',
+        fix: 'Reflect feelings first; validate; then offer tiny next-step.'
+      }
+    ];
+    const f = document.getElementById("flags");
+    f.innerHTML = flagged.map(x => `
+      <div class="flag">
+        <div><b>${x.id}</b> — ${x.issue}</div>
+        <div class="muted">Evidence: ${x.evidence}</div>
+        <div class="muted">Remedy: ${x.fix}</div>
+      </div>
+    `).join("");
+  }
+})();
+</script>
+{% endblock %}

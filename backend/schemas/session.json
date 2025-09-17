@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "id": { "type": "string" },
+    "ts": { "type": "string" },
+    "mode": { "type": "string", "enum": ["audio", "text"] },
+    "valence": { "type": "integer", "minimum": -2, "maximum": 2 },
+    "energy": { "type": "integer", "minimum": -2, "maximum": 2 },
+    "transcript": { "type": "string" },
+    "needs": { "type": "array", "items": { "type": "string" } },
+    "topics": { "type": "array", "items": { "type": "string" } },
+    "gratitude": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "type": "string" } },
+        "cup": { "type": "number", "minimum": 0, "maximum": 5 }
+      }
+    },
+    "cbt": { "$ref": "cbt_record.json" },
+    "scores": {
+      "type": "object",
+      "properties": { "risk": { "type": "integer" }, "wellbeing": { "type": "integer" } }
+    }
+  },
+  "required": ["id","ts","mode","valence","energy","transcript","cbt","scores","gratitude"]
+}

@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "situation": { "type": "string" },
+    "automatic_thoughts": { "type": "array", "items": { "type": "string" } },
+    "emotions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "intensity": { "type": "integer", "minimum": 0, "maximum": 100 }
+        },
+        "required": ["name", "intensity"]
+      }
+    },
+    "distortions": { "type": "array", "items": { "type": "string" } },
+    "evidence_for": { "type": "array", "items": { "type": "string" } },
+    "evidence_against": { "type": "array", "items": { "type": "string" } },
+    "reframe": { "type": "string" },
+    "action": { "type": "string" },
+    "gratitude": { "type": "array", "items": { "type": "string" } },
+    "safety_flag": { "type": "string", "enum": ["none", "self-harm", "harm-others"] }
+  },
+  "required": [
+    "situation", "automatic_thoughts", "emotions", "distortions",
+    "evidence_for", "evidence_against", "reframe", "action",
+    "gratitude", "safety_flag"
+  ]
+}
